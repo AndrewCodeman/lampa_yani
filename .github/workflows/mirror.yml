@@ -1,0 +1,93 @@
+name: Copy the official extension and the YummyStatus snapshot
+
+# This repository is no longer maintained. Twice a month it takes the files of
+# https://github.com/yummyanime/yummy-lampa-plugin, takes a snapshot of
+# YummyStatus (which has no CORS, so Lampa cannot read it directly) and
+# publishes both on GitHub Pages. "Run workflow" does the same at any time.
+on:
+  schedule:
+    - cron: '17 4 1,15 * *'
+  push:
+    branches: [main]
+    paths:
+      - mirror/**
+      - .github/workflows/mirror.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Copy the official extension
+        shell: bash
+        run: |
+          set -e
+          git clone --depth 1 https://github.com/yummyanime/yummy-lampa-plugin.git "$RUNNER_TEMP/official"
+          node mirror/sync.js "$RUNNER_TEMP/official"
+          node --check index.js
+          node --check stable/index.js
+          node --check dist/index.js
+
+      # Keeps the previous snapshot when YummyStatus does not answer.
+      - name: Take the YummyStatus snapshot
+        run: node mirror/update-status.js
+
+      - name: Commit what changed
+        shell: bash
+        run: |
+          set -e
+          VERSION="$(node -p "require('./stable.json').version")"
+          COMMIT="$(git -C "$RUNNER_TEMP/official" rev-parse --short HEAD)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "Copy of the official extension v$VERSION ($COMMIT) and YummyStatus snapshot"
+            git push origin HEAD:main
+          fi
+
+      - name: Prepare Pages site
+        shell: bash
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/pages"
+          for item in index.js style.css README.md stable.json dist stable assets embed id-map status; do
+            if [ -e "$item" ]; then cp -R "$item" "$RUNNER_TEMP/pages/"; fi
+          done
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/pages
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
