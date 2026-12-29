@@ -2,8 +2,9 @@ const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
 
-const source = fs.readFileSync('src/ui-home-insights.js', 'utf8');
+const source = fs.readFileSync('src/home/ui-home-insights.js', 'utf8');
 const ui = fs.readFileSync('src/ui.js', 'utf8');
+const homeScreen = fs.readFileSync('src/home/ui-home.js', 'utf8');
 const css = fs.readFileSync('style.css', 'utf8');
 const context = {window: {}};
 vm.runInNewContext(source, context);
@@ -34,8 +35,10 @@ assert.equal(partial.used_cache, true);
 assert.match(ui, /yani_home_dashboard_snapshot/);
 assert.match(ui, /readHomeDashboardSnapshot\(\)/);
 assert.match(ui, /cacheHomeDashboardSnapshot\(dashboard\)/);
-assert.match(ui, /service\.feed && service\.schedule/);
-assert.match(ui, /setIntroDataState\('offline', dashboardCache\.updated_at\)/);
-assert.match(css, /\.yani-home__intro-data--offline i/);
+assert.match(homeScreen, /service\.feed && service\.schedule/);
+// Without a connection the sections say so on their own labels.
+assert.match(homeScreen, /setChapterState\('episode_flow', dashboardCache\.available \? 'cached' : 'offline'\)/);
+assert.match(homeScreen, /setChapterState\('service', 'offline'\)/);
+assert.match(css, /\.yani-home__chapter-state--offline \{ display: flex; \}/);
 
 console.log('dashboard cache contract checks passed');

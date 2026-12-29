@@ -15,13 +15,29 @@ const http = require('http');
 const {Readable} = require('stream');
 const {URL} = require('url');
 const {AllohaSession, SourceUnavailableError} = require('./alloha-session');
+const {createSourceRoutes, SITES: SOURCE_SITES} = require('./sources');
+const {createAksorRoute} = require('./aksor');
+const {createKodikRoute} = require('./kodik');
 
-const VERSION = '1.0.0';
+const VERSION = '1.4.0';
 const PORT = Number(process.env.YANI_RESOLVER_PORT || 8790);
 const HOST = process.env.YANI_RESOLVER_HOST || '0.0.0.0';
 const IDLE_TIMEOUT_MS = Number(process.env.YANI_RESOLVER_IDLE_MS || 5 * 60 * 1000);
 const HEADLESS = process.env.YANI_RESOLVER_HEADLESS !== 'false';
 const VERBOSE = process.env.YANI_RESOLVER_VERBOSE === 'true';
+const CHROMIUM_SANDBOX = process.env.YANI_RESOLVER_SANDBOX === 'true';
+
+// Experimental: hand out the CDN links as they are, with the one static header
+// the CDN asks for, instead of proxying every byte. Measured against a live
+// title: the bnsi links answer 403 without `Origin: https://alloha.yani.tv`
+// and 200 with it - no rotating token, no live session, nothing to keep warm.
+// A player that can send headers therefore needs nothing from this service
+// beyond the links themselves, which is most of the proxy's reason to exist.
+// The proxy stays in place and stays the default until this is proven on real
+// devices: the internal Android player is a <video> in a WebView and cannot
+// send that header, so it still needs the proxy.
+const DIRECT_LINKS = process.env.YANI_RESOLVER_DIRECT === 'true';
+const ALLOHA_ORIGIN = 'https://alloha.yani.tv';
 
 const REFRESH_WAIT_MS = Number(process.env.YANI_RESOLVER_REFRESH_WAIT_MS || 12000);
 const HOP_BY_HOP =['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'host', 'content-length'];
@@ -86,6 +102,7 @@ async function browser() {
             log(`launching chromium (headless=${HEADLESS})`);
             return playwright.chromium.launch({
                 headless: HEADLESS,
+                chromiumSandbox: CHROMIUM_SANDBOX,
                 args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-dev-shm-usage']
             });
         })();
@@ -143,8 +160,8 @@ setInterval(() => {
     });
 }, 30000).unref();
 
-function upstreamHeaders(session) {
-    const state = session.state();
+function upstreamHeaders(session, target) {
+    const state = session.state(target);
     const headers = {};
     Object.keys(state.headers).forEach((name) => {
         if (HOP_BY_HOP.indexOf(name) < 0) headers[name] = state.headers[name];
@@ -155,7 +172,7 @@ function upstreamHeaders(session) {
 
 async function fetchUpstream(session, target, range) {
     const attempt = async () => {
-        const headers = upstreamHeaders(session);
+        const headers = upstreamHeaders(session, target);
         if (range) headers.range = range;
         return fetch(target, {headers, redirect: 'follow'});
     };
@@ -206,6 +223,18 @@ function sendJson(response, status, payload) {
 }
 
 function playbackBase(request) {
+    const configured = String(process.env.YANI_RESOLVER_PUBLIC_BASE || '').trim();
+    if (configured) {
+        let publicUrl;
+        try { publicUrl = new URL(configured); } catch (error) {
+            throw new Error('Resolver public address is not a valid URL');
+        }
+        if (publicUrl.protocol !== 'https:' || publicUrl.username || publicUrl.password ||
+            publicUrl.search || publicUrl.hash) {
+            throw new Error('Resolver public address must be a clean HTTPS URL without a login, query or fragment');
+        }
+        return publicUrl.toString().replace(/\/$/, '');
+    }
     const host = request.headers.host || `127.0.0.1:${PORT}`;
     return `http://${host}`;
 }
@@ -231,6 +260,24 @@ async function handleResolve(request, response, query) {
             qualities[label] = `${base}/hls/${id}/q/${encodeURIComponent(label)}/master.m3u8`;
         });
         const best = labels[labels.length - 1];
+
+        if (DIRECT_LINKS && best) {
+            const direct = {};
+            labels.forEach((label) => { direct[label] = session.qualities[label]; });
+            sendJson(response, 200, {
+                url: session.qualities[best],
+                quality: best,
+                qualities: direct,
+                headers: {Origin: ALLOHA_ORIGIN},
+                source: 'yani-resolver',
+                session: id,
+                mode: 'direct',
+                expires_in: null
+            });
+            // Nothing else needs the browser: the links are self-contained.
+            releaseSession(iframeUrl);
+            return;
+        }
 
         sendJson(response, 200, {
             url: best ? qualities[best] : `${base}/hls/${id}/master.m3u8`,
@@ -325,6 +372,13 @@ async function handleStream(request, response, path, query) {
     Readable.fromWeb(upstream.body).pipe(response);
 }
 
+const sourceRoutes = createSourceRoutes({
+    encodeTarget, decodeTarget, signedTarget, verifiedTarget, playbackBase, sendJson, rewritePlaylist, absolute, log
+});
+const SOURCE_IDS = SOURCE_SITES.map((site) => site.id);
+const aksorRoute = createAksorRoute({sendJson, log});
+const kodikRoute = createKodikRoute({sendJson, log});
+
 const server = http.createServer((request, response) => {
     const parsed = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
     const path = parsed.pathname;
@@ -338,7 +392,21 @@ const server = http.createServer((request, response) => {
         return response.end();
     }
 
-    if (path === '/health') return sendJson(response, 200, {ok: true, version: VERSION, sessions: sessions.size});
+    const yummy = /^\/yummyplayer\/media\/([1-9]\d*)\/episodes$/.exec(path);
+    if (yummy && request.method === 'GET') {
+        return fetch('https://yummyplayer.me/api/v1/media/' + yummy[1] + '/episodes', {
+            redirect: 'error', signal: AbortSignal.timeout(3000)
+        }).then(result => {
+            if (!result.ok) throw new Error('YummyPlayer unavailable');
+            return result.json();
+        }).then(rows => sendJson(response, 200, Array.isArray(rows) ? rows : []))
+            .catch(() => sendJson(response, 502, {error: 'YummyPlayer unavailable'}));
+    }
+
+    if (path === '/health') return sendJson(response, 200, {ok: true, version: VERSION, sessions: sessions.size, sources: SOURCE_IDS, players: ['aksor'], features: ['kodik-thumbnails']});
+    if (path.indexOf('/sources/') === 0 && sourceRoutes(request, response, path, parsed.searchParams)) return undefined;
+    if (path.indexOf('/aksor/') === 0 && aksorRoute(request, response, path)) return undefined;
+    if (path.indexOf('/kodik/') === 0 && kodikRoute(request, response, path, parsed.searchParams)) return undefined;
     if (path === '/resolve') return handleResolve(request, response, parsed.searchParams);
     if (path === '/release') {
         const id = parsed.searchParams.get('session') || '';
@@ -384,5 +452,6 @@ module.exports = {
     decodeTarget,
     signedTarget,
     verifiedTarget,
-    isAllohaUrl
+    isAllohaUrl,
+    playbackBase
 };

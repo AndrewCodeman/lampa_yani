@@ -2,11 +2,11 @@ const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
 
-const renderersSource = fs.readFileSync('src/ui-card-renderers.js', 'utf8');
-const model = fs.readFileSync('src/ui-card-model.js', 'utf8');
+const renderersSource = fs.readFileSync('src/cards/ui-card-renderers.js', 'utf8');
+const model = fs.readFileSync('src/cards/ui-card-model.js', 'utf8');
 const ui = fs.readFileSync('src/ui.js', 'utf8');
 const css = fs.readFileSync('style.css', 'utf8');
-const history = fs.readFileSync('src/ui-playback-history.js', 'utf8');
+const history = fs.readFileSync('src/playback/ui-playback-history.js', 'utf8');
 
 assert.match(renderersSource, /function visibleCardRatings\(ratings\)/);
 assert.match(renderersSource, /function syncCardOverlayLayout\(element, card\)/);
@@ -73,5 +73,46 @@ assert.strictEqual(visible[0].key, 'yummy');
 assert.strictEqual(visible[1].key, 'shikimori');
 assert.strictEqual(visible[2].key, 'anidub');
 assert.deepStrictEqual(api.visibleCardRatings([{key: 'kp', value: 0}]), []);
+
+
+// A score should read at a glance from across the room, so the YummyAnime
+// rating is banded by colour. Only that one: colouring every source would turn
+// the row into a traffic light.
+const utilsSource = fs.readFileSync('src/ui/ui-utils.js', 'utf8');
+assert.match(utilsSource, /function ratingTier\(value\)/, 'the band rule must live in one place');
+assert.match(css, /\.yani-ratings__value--low[\s\S]{0,80}#F66/, 'below 5 is red');
+assert.match(css, /\.yani-ratings__value--mid[\s\S]{0,80}#F2B800/, '5 to 7 is amber');
+assert.match(css, /\.yani-ratings__value--high[\s\S]{0,80}#3CCE7B/, '7 and up is green');
+
+const ratingCtx = {window: {}, console};
+vm.runInNewContext(fs.readFileSync('src/core/episode.js', 'utf8'), ratingCtx);
+vm.runInNewContext(utilsSource, ratingCtx);
+const tier = ratingCtx.window.LampaYaniUiUtils.ratingTier;
+assert.strictEqual(tier(0), '', 'an absent score gets no colour');
+assert.strictEqual(tier(4.9), 'low');
+assert.strictEqual(tier(5), 'mid', 'the band boundary belongs to the higher band');
+assert.strictEqual(tier(6.9), 'mid');
+assert.strictEqual(tier(7), 'high');
+assert.strictEqual(tier(10), 'high');
+// The colours can be turned off, and they reach every YummyAnime rating.
+const colorTier = ratingCtx.window.LampaYaniUiUtils.ratingColorTier;
+assert.strictEqual(colorTier(8), 'high');
+ratingCtx.window.Lampa = {Storage: {get: function (key, fallback) { return key === 'yani_rating_colors' ? 'false' : fallback; }}};
+assert.strictEqual(colorTier(8), '', 'no colour when the setting is off');
+delete ratingCtx.window.Lampa;
+assert.match(fs.readFileSync('src/cards/ui-standard-card.js', 'utf8'), /if \(tier\) block\.addClass\('yani-rating--' \+ tier\);/,
+    'the YummyAnime rating on Lampa\'s own full card is coloured too');
+assert.match(fs.readFileSync('src/screens/ui-detail.js', 'utf8'), /'yani-rating--' \+ LampaYaniUiUtils\.ratingColorTier\(value\)/);
+assert.match(fs.readFileSync('style.css', 'utf8'), /\.full-start__rate\.yani-rating--high > div:first-child \{ color: #3CCE7B; \}/);
+// The YummyAnime score on a tile is a plate in the score's colour with a
+// white star, as on the site; other sources keep their logo chips.
+{
+    const renderers = fs.readFileSync('src/cards/ui-card-renderers.js', 'utf8');
+    assert.match(renderers, /badge\.addClass\('yani-card-rating--plate yani-card-rating--' \+ tier\);\s*badge\.append\(RATING_STAR\);/);
+    const styles = fs.readFileSync('style.css', 'utf8');
+    assert.match(styles, /\.yani-card-rating--plate\.yani-card-rating--low \{ background: #F66; \}/);
+    assert.match(styles, /\.yani-card-rating--plate\.yani-card-rating--mid \{ background: #F2B800; \}/);
+    assert.match(styles, /\.yani-card-rating--plate\.yani-card-rating--high \{ background: #3CCE7B; \}/);
+}
 
 console.log('unified ratings panel contract checks passed');

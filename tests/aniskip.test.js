@@ -17,7 +17,7 @@ const context = {
     }
 };
 context.LampaYaniConfig = context.window.LampaYaniConfig;
-vm.runInNewContext(fs.readFileSync('src/aniskip.js', 'utf8'), context);
+vm.runInNewContext(fs.readFileSync('src/playback/aniskip.js', 'utf8'), context);
 
 const aniskip = context.window.LampaYaniAniSkip;
 
@@ -45,7 +45,7 @@ assert.deepEqual(Object.keys(aniskip.parse('not json')), []);
 
 nextBody = payload;
 aniskip.times(20, 3, 1440).then((intervals) => {
-    assert.strictEqual(requested[0], 'https://api.aniskip.com/v2/skip-times/20/3?types[]=op&types[]=ed&episodeLength=1440');
+    assert.strictEqual(requested[0], 'https://api.aniskip.com/v2/skip-times/20/3?types[]=op&types[]=ed&types[]=recap&episodeLength=1440');
     assert.strictEqual(intervals.op.end, 151.5);
 
     // The second lookup for the same episode must be served from the cache.
@@ -59,6 +59,12 @@ aniskip.times(20, 3, 1440).then((intervals) => {
 }).then(() => {
     nextBody = '{"found":false,"results":null}';
     return aniskip.times(21, 9).then((intervals) => assert.deepEqual(Object.keys(intervals), []));
+}).then(() => {
+    nextBody = payload;
+    return aniskip.times(20, 3, 1680).then(() => {
+        assert.strictEqual(requested.length, 3, 'a different episode length must not reuse the previous cache entry');
+        assert.ok(requested[2].indexOf('episodeLength=1680') >= 0, 'AniSkip must receive the measured episode length');
+    });
 }).then(() => {
     console.log('aniskip tests passed');
 }).catch((error) => {

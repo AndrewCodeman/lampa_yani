@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui-search.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'screens', 'ui-search.js'), 'utf8');
 const context = {window: {}, URL, setTimeout, clearTimeout, console};
 vm.runInNewContext(source, context);
 
@@ -27,6 +27,8 @@ const ranked = searchModule.rankCards([
 ], 'naruto', utils);
 assert.strictEqual(ranked[0].title, 'Наруто');
 assert.strictEqual(ranked[1].title, 'Naruto Shippuden');
+assert.match(source, /params:\s*\{\s*save:\s*true/);
+assert.match(source, /source\.params\.start_typing/);
 
 (async function () {
     const calls = [];

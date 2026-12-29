@@ -2,39 +2,73 @@ const assert = require('assert');
 const fs = require('fs');
 
 const ui = fs.readFileSync('src/ui.js', 'utf8');
-const detail = fs.readFileSync('src/ui-detail.js', 'utf8');
-const menu = fs.readFileSync('src/ui-playback-menu.js', 'utf8');
-const i18n = fs.readFileSync('src/i18n.js', 'utf8');
+const playbackLaunch = fs.readFileSync('src/playback/ui-playback-launch.js', 'utf8');
+const settingsSource = fs.readFileSync('src/ui/ui-settings.js', 'utf8');
+const externalPlayer = fs.readFileSync('src/playback/ui-external-player.js', 'utf8');
+const watcher = fs.readFileSync('src/playback/ui-playback-watcher.js', 'utf8');
+const detail = fs.readFileSync('src/screens/ui-detail.js', 'utf8');
+const menu = fs.readFileSync('src/playback/ui-playback-menu.js', 'utf8');
+const i18n = fs.readFileSync('src/core/i18n.js', 'utf8');
 const sources = ui + '\n' + menu;
-assert.match(detail, /beginPlaybackNavigation\(button, scroll\.render\(\)\);[\s\S]{0,100}openTitlePlaybackOptions\(data\)/);
-assert.match(menu, /function showPlaybackSelect\(params\)[\s\S]{0,500}params\.onBack = function \(\)[\s\S]{0,200}restorePlaybackInteraction\(\)/);
-assert.match(menu, /function chooseEpisode[\s\S]{0,1200}showPlaybackSelect\(\{/);
-assert.match(menu, /function openVideos[\s\S]{0,5200}showPlaybackSelect\(\{/);
-assert.match(menu, /function showDirectPlaybackOptions[\s\S]{0,1000}showPlaybackSelect\(\{/);
-assert.match(menu, /function openTitlePlaybackOptions[\s\S]{0,900}showPlaybackSelect\(\{/);
+assert.match(detail, /beginPlaybackNavigation\(button, scroll\.render\(\)\);[\s\S]{0,100}openVideos\(data, false\)/);
+assert.match(menu, /function showPlaybackSelect\(params\)[\s\S]{0,1200}if \(settled\) return;[\s\S]{0,200}restorePlaybackInteraction\(\)/);
+assert.match(menu, /function loadVideosForPlayback/);
+assert.match(playbackLaunch, /function openEmbeddedEpisode/);
+assert.doesNotMatch(ui, /function restoreExternalFocus\(\)[\s\S]{0,300}if \(playbackReturnState\.active\) \{\s*cancelExternalRestore\(\)/,
+    'an active external player return session must be restored, not cancelled');
+assert.match(menu, /function chooseEpisode[\s\S]{0,2400}showEpisodeList\(card, group, videos, allVideos, resetItems, flags \|\| \{\}, alternatives\)/);
+assert.match(menu, /function showEpisodeList[\s\S]{0,1800}showPlaybackSelect\(\{/);
+assert.match(menu.slice(menu.indexOf("function openVideos("), menu.indexOf("function chooseEpisode(")), /showPlaybackSelect\(\{/);
+assert.match(menu, /function showDirectPlaybackOptions[\s\S]{0,2600}showPlaybackSelect\(\{/);
+assert.match(menu, /androidExternalPlayerAvailable/);
+assert.match(menu, /if \(items\.length === 1\)/);
 const actionsStart = menu.indexOf('function showYummyActions(card, originElement, originCollection)');
 const actionsEnd = menu.indexOf('\n        function openVideos', actionsStart);
 const actionsSource = menu.slice(actionsStart, actionsEnd);
 assert.ok(actionsStart >= 0 && actionsEnd > actionsStart, 'showYummyActions must exist');
 assert.match(actionsSource, /beginPlaybackNavigation\(originElement, originCollection\);[\s\S]{0,100}openVideos\(card\)/);
 
-assert.match(ui, /function prepareExternalRestore\(\)[\s\S]{0,500}var origin = playbackReturnSnapshot\(\)/);
-assert.match(ui, /function cancelExternalRestore\(\)[\s\S]{0,300}externalRestoreState\.pending = false/);
-assert.match(ui, /function openExternalUri[\s\S]{0,1500}cancelExternalRestore\(\);[\s\S]{0,50}return false/);
-assert.match(ui, /function openAndroidAppUri[\s\S]{0,1200}cancelExternalRestore\(\);[\s\S]{0,50}return false/);
-assert.match(ui, /externalRestoreState\.controller = origin\.controller/);
-assert.match(ui, /externalRestoreState\.departed/);
-assert.match(ui, /setTimeout\(restoreExternalFocus, 1500\)/);
-assert.match(ui, /if \(!externalRestoreState\.departed && elapsed < 1200\)[\s\S]{0,150}setTimeout\(restoreExternalFocus, 1200 - elapsed\)/);
-assert.match(ui, /Lampa\.Player\.callback\(function \(\) \{[\s\S]{0,120}flushPlaybackProgress\(true\);[\s\S]{0,80}restorePlaybackInteraction\(\)/);
+assert.match(externalPlayer, /function prepareExternalRestore\(\)[\s\S]{0,500}var origin = playbackReturnSnapshot\(\)/);
+assert.match(externalPlayer, /function cancelExternalRestore\(\)[\s\S]{0,300}externalRestoreState\.pending = false/);
+assert.match(externalPlayer, /function openExternalUri[\s\S]{0,1500}cancelExternalRestore\(\);[\s\S]{0,50}return false/);
+assert.match(externalPlayer, /function openAndroidAppUri[\s\S]{0,1200}cancelExternalRestore\(\);[\s\S]{0,50}return false/);
+assert.match(externalPlayer, /externalRestoreState\.controller = origin\.controller/);
+assert.match(externalPlayer, /externalRestoreState\.session = playbackReturnState\.session/);
+assert.match(externalPlayer, /if \(!playbackReturnState\.active \|\| playbackReturnState\.session !== externalRestoreState\.session\)/);
+assert.match(externalPlayer, /var snapshot = \{/);
+assert.match(externalPlayer, /cancelExternalRestore\(\);\s*restorePlaybackInteraction\(snapshot/);
+assert.match(externalPlayer, /restorePlaybackInteraction\(snapshot, \{timeout: 2400, interval: 120\}\)/);
+assert.match(menu, /function restorePlaybackInteraction\(snapshot, options\)[\s\S]{0,500}var deadline = Date\.now\(\) \+ timeout/);
+assert.match(menu, /if \(Date\.now\(\) < deadline\) restore\(interval, true\)/);
+assert.match(menu, /activeController === expectedController && activeFocus && focusInCollection/);
+assert.match(playbackLaunch, /Lampa\.Player\.callback\(function \(\) \{[\s\S]{0,700}restorePlaybackInteraction\(null, \{timeout: 2400, interval: 120\}\)/);
+assert.doesNotMatch(playbackLaunch, /finishPlaybackBrowserReturn/, 'closing a finished episode keeps the episode browser open');
+assert.match(watcher, /state\.playerDestroyHandler = function \(event\)[\s\S]{0,700}!state\.advanced && !state\.recovering[\s\S]{0,260}restorePlaybackInteraction\(null, \{timeout: 2400, interval: 120\}\)/,
+    'the title focus must start restoring on player destroy without waiting for the late callback');
+['Lampa.Android.openPlayer', 'Android.openPlayer', 'AndroidJS.openPlayer'].forEach((bridge) => {
+    const start = externalPlayer.indexOf("tryExternalOpen('" + bridge + "'");
+    assert.ok(start >= 0, bridge + ' bridge must exist');
+    assert.match(externalPlayer.slice(start, start + 500), /prepareExternalRestore\(\)/,
+        bridge + ' must preserve focus before launching an external player');
+});
+assert.match(externalPlayer, /externalRestoreState\.departed/);
+assert.match(externalPlayer, /function restoreExternalFocus\(\)[\s\S]{0,140}if \(!externalRestoreState\.departed\) return/,
+    'focus must only be restored after a real lifecycle return, except for the bounded legacy fallback');
+assert.match(externalPlayer, /externalRestoreState\.departed = true;\s*restoreExternalFocus\(\);[\s\S]{0,50}\}, 4100\)/,
+    'older WebViews retain one delayed fallback');
+assert.match(externalPlayer, /function externalPlaylistWindow[\s\S]{0,900}playlist\.slice\(start, start \+ limit\)/,
+    'external-player payloads must contain a bounded playlist window');
+assert.match(playbackLaunch, /Lampa\.Player\.callback\(function \(\) \{[\s\S]{0,120}flushPlaybackProgress\(true, context\)/);
+assert.match(playbackLaunch, /playbackReturnState\.session !== session/,
+    'a callback from the closing episode must not restore focus over the next player');
 assert.match(sources, /var beginPlaybackNavigation = playbackMenu\.beginPlaybackNavigation|function beginPlaybackNavigation/);
 
-const settingsStart = ui.indexOf("param: {name: 'yani_home_sections_title'");
-const licenseIndex = ui.indexOf("param: {name: 'yani_license_notice', type: 'title'}");
-assert.ok(settingsStart >= 0 && licenseIndex > settingsStart, 'license notice must remain at the bottom of settings');
-assert.ok(!ui.slice(licenseIndex, licenseIndex + 250).includes('onChange'), 'license notice must not be actionable');
+const settingsStart = settingsSource.indexOf("settingsSectionParam('yani_home_sections_title'");
+const noticeIndex = settingsSource.indexOf("param: {name: 'yani_repo_notice', type: 'title'}");
+assert.ok(settingsStart >= 0 && noticeIndex > settingsStart, 'repository notice must remain at the bottom of settings');
+assert.ok(!settingsSource.slice(noticeIndex, noticeIndex + 250).includes('onChange'), 'repository notice must not be actionable');
 ['ru', 'en', 'uk'].forEach((language) => {
-    assert.match(i18n, new RegExp(`messages\\.${language}\\.license_notice\\s*=`));
+    assert.match(i18n, new RegExp(`messages\\.${language}\\.repo_notice\\s*=`));
 });
 
 console.log('playback return contract checks passed');

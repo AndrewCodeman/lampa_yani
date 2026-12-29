@@ -15,7 +15,6 @@ function createWindowContext() {
         LampaYaniConfig: {
             version: 'test',
             apiBase: 'https://api.example.invalid',
-            statusUrl: 'https://status.example.invalid/status.json',
             applicationToken: function () { return 'test-token'; },
             cacheTtl: 0,
             cacheEntries: 1,
@@ -48,12 +47,13 @@ function createWindowContext() {
 }
 
 const context = createWindowContext();
-vm.runInNewContext(fs.readFileSync('src/config.js', 'utf8'), context);
-vm.runInNewContext(fs.readFileSync('src/api.js', 'utf8'), context);
-vm.runInNewContext(fs.readFileSync('src/ui-home-sections.js', 'utf8'), context);
-vm.runInNewContext(fs.readFileSync('src/ui-notifications.js', 'utf8'), context);
-vm.runInNewContext(fs.readFileSync('src/ui-account-lists.js', 'utf8'), context);
-vm.runInNewContext(fs.readFileSync('src/ui-utils.js', 'utf8'), context);
+vm.runInNewContext(fs.readFileSync('src/core/config.js', 'utf8'), context);
+vm.runInNewContext(fs.readFileSync('src/core/episode.js', 'utf8'), context);
+vm.runInNewContext(fs.readFileSync('src/core/api.js', 'utf8'), context);
+vm.runInNewContext(fs.readFileSync('src/home/ui-home-sections.js', 'utf8'), context);
+vm.runInNewContext(fs.readFileSync('src/screens/ui-notifications.js', 'utf8'), context);
+vm.runInNewContext(fs.readFileSync('src/screens/ui-account-lists.js', 'utf8'), context);
+vm.runInNewContext(fs.readFileSync('src/ui/ui-utils.js', 'utf8'), context);
 
 const api = context.window.LampaYaniApi;
 const homeSections = context.window.LampaYaniHomeSections;
@@ -109,6 +109,11 @@ catalogItems.forEach((item, index) => assertAnimeCore(item, 'catalog[' + index +
 assert.ok(catalogItems[0].rating && typeof catalogItems[0].rating === 'object', 'catalog rating object shape');
 assert.ok(catalogItems[0].user && catalogItems[0].user.list, 'catalog user.list progress shape');
 assert.ok(Number(catalogItems[0].episodes.count) > 0, 'catalog episodes.count');
+const singleDirectorTitle = catalogItems[0];
+const singleDirectorCatalog = api.normalize({response: {anime: singleDirectorTitle}});
+assert.strictEqual(singleDirectorCatalog.length, 1, 'director_ids=12164 singleton response must stay visible');
+assert.strictEqual(singleDirectorCatalog[0].anime_id, singleDirectorTitle.anime_id, 'singleton director title must be preserved');
+assert.strictEqual(api.normalize({response: singleDirectorTitle}).length, 1, 'direct singleton anime response must normalize to one row');
 
 // Detail
 const detail = loadFixture('detail.json');
@@ -209,7 +214,7 @@ history.sync_video_watches_body.videos.forEach((item, index) => {
     assert.ok(item.date, 'sync watches[' + index + '].date');
 });
 
-const apiSource = fs.readFileSync('src/api.js', 'utf8');
+const apiSource = fs.readFileSync('src/core/api.js', 'utf8');
 assert.match(apiSource, /normalize:\s*function\s*\(payload\)/);
 assert.match(apiSource, /normalizeComments:\s*function\s*\(payload\)/);
 assert.match(apiSource, /syncVideoProgress:\s*function\s*\(videoId,\s*time,\s*duration\)/);
