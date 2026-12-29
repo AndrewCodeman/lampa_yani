@@ -1,12 +1,14 @@
 name: Copy the official extension and the YummyStatus snapshot
 
-# This repository is no longer maintained. Twice a month it takes the files of
-# https://github.com/yummyanime/yummy-lampa-plugin, takes a snapshot of
-# YummyStatus (which has no CORS, so Lampa cannot read it directly) and
-# publishes both on GitHub Pages. "Run workflow" does the same at any time.
+# This repository is no longer maintained. Every hour it publishes a snapshot of
+# YummyStatus on GitHub Pages (YummyStatus has no CORS, so Lampa cannot read it
+# directly). Once a month it also takes the files of
+# https://github.com/yummyanime/yummy-lampa-plugin and commits them.
+# "Run workflow" does both at any time.
 on:
   schedule:
-    - cron: '17 4 1,15 * *'
+    - cron: '17 * * * *'
+    - cron: '47 4 1 * *'
   push:
     branches: [main]
     paths:
@@ -42,6 +44,7 @@ jobs:
           node-version: '22'
 
       - name: Copy the official extension
+        if: github.event.schedule != '17 * * * *'
         shell: bash
         run: |
           set -e
@@ -51,11 +54,22 @@ jobs:
           node --check stable/index.js
           node --check dist/index.js
 
-      # Keeps the previous snapshot when YummyStatus does not answer.
+      # The committed snapshot is up to a month old: when YummyStatus does not
+      # answer, the one published last must stay.
+      - name: Take the published snapshot
+        shell: bash
+        run: |
+          curl -fsSL --max-time 60 https://andrewcodeman.github.io/lampa_yani/status/status.json -o "$RUNNER_TEMP/status.json" \
+            && node -e "if (!JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).periods) process.exit(1)" "$RUNNER_TEMP/status.json" \
+            && cp "$RUNNER_TEMP/status.json" status/status.json \
+            || echo "::warning::The published snapshot is not available, using the committed copy."
+
       - name: Take the YummyStatus snapshot
         run: node mirror/update-status.js
 
+      # The hourly snapshot is only published, not committed.
       - name: Commit what changed
+        if: github.event.schedule != '17 * * * *'
         shell: bash
         run: |
           set -e

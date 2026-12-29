@@ -11,15 +11,15 @@ const OWN = ['.git', '.github', 'mirror', 'status'];
 
 const NOTICES = {
     en: [
-        '**This repository is no longer maintained.** It is only a copy of the official extension, refreshed about every two weeks.',
+        '**This repository is no longer maintained.** It is only a copy of the official extension, refreshed about once a month.',
         `The current official YummyAnime extension for Lampa: **${OFFICIAL}**`
     ],
     ru: [
-        '**Этот репозиторий больше не поддерживается.** Здесь только копия официального расширения, она обновляется примерно раз в две недели.',
+        '**Этот репозиторий больше не поддерживается.** Здесь только копия официального расширения, она обновляется примерно раз в месяц.',
         `Актуальное официальное расширение YummyAnime для Lampa: **${OFFICIAL}**`
     ],
     uk: [
-        '**Цей репозиторій більше не підтримується.** Тут лише копія офіційного розширення, вона оновлюється приблизно раз на два тижні.',
+        '**Цей репозиторій більше не підтримується.** Тут лише копія офіційного розширення, вона оновлюється приблизно раз на місяць.',
         `Актуальне офіційне розширення YummyAnime для Lampa: **${OFFICIAL}**`
     ]
 };
