@@ -461,6 +461,7 @@
             Lampa.Component.add('yani_subscriptions', Subscriptions);
             Lampa.Component.add('yani_auth', AuthPage);
 
+            Lampa.Component.add('yani_status', StatusDashboard);
             Lampa.Component.add('yani_player', IframePlayer);
             Lampa.Component.add('yani_playback_browser', playbackBrowser.Component);
 
@@ -543,7 +544,8 @@
         genreTitle: genreTitle,
         genreDescription: genreDescription,
         copyParams: copyParams,
-        mapUniqueCards: mapUniqueCards
+        mapUniqueCards: mapUniqueCards,
+        authorized: function () { return Boolean(LampaYaniAuth.token()); }
     });
     var Catalog = catalogScreen.Component;
 
@@ -1320,6 +1322,14 @@
         return days ? days + ' ' + t('days_short') + ' ' + restHours + ' ' + t('hours_short') : hours + ' ' + t('hours_short');
     }
 
+    function StatusDashboard(object) {
+        return LampaYaniStatus.create(object, {
+            t: t,
+            locale: locale,
+            goBack: goBack
+        });
+    }
+
     function Schedule(object) {
         return LampaYaniSchedule.create(object, {
             titleFacts: function (id) { return titleFacts.title(id); },
@@ -1479,6 +1489,8 @@
                 toCard: toCard,
                 sourceTitle: 'YummyAnime',
                 searchTitle: t('search_title'),
+                t: t,
+                select: showYummySelect,
                 showInput: showYummyInput,
                 openDetail: function (card) { openYummyDetail(card, false); },
                 openResults: function (query) {
@@ -1719,6 +1731,7 @@
         notify: function (numbers) { Lampa.Noty.show(t('filler_skipped') + ' ' + numbers.join(', ')); }
     });
     var playbackWatcherApi = LampaYaniPlaybackWatcher.create({
+        titleSkip: LampaYaniTitleSkip.get,
         offerRecovery: function (context) { playbackLaunch.offerRecovery(context); },
         episodeNotice: episodeNotice,
         t: t,
@@ -1750,6 +1763,7 @@
     var destroySkipPrompt = playbackWatcherApi.destroySkipPrompt;
 
     var playbackLaunch = LampaYaniPlaybackLaunch.create({
+        titleSkip: LampaYaniTitleSkip.get,
         preferSameVoiceRecovery: function () {
             return triggerSettingEnabled(undefined, 'yani_recovery_same_voice', sameVoiceRecoveryDefault());
         },
@@ -2176,6 +2190,7 @@
     var settingsSection = LampaYaniSettings.create({
         t: t,
         importShikimori: function () { listImport.start(); },
+        transferSettings: function () { settingsTransfer.open(); },
         playbackSourceIds: PLAYBACK_SOURCE_IDS,
         sameVoiceRecoveryDefault: sameVoiceRecoveryDefault,
         sourceEnabled: isPlaybackSourceEnabled,
@@ -2189,6 +2204,17 @@
         migrateLegacyPlayerPreference: function () { return migrateLegacyPlayerPreference(); },
         externalPlayerAvailable: function () { return externalPlayerAvailable(); },
         showYummyInput: function (params, callback) { return showYummyInput(params, callback); }
+    });
+    var settingsTransfer = LampaYaniSettingsTransfer.create({
+        t: t,
+        entries: settingsSection.allEntries,
+        input: function (params, callback) { return showYummyInput(params, callback); },
+        back: settingsSection.backToSettings,
+        // The page shows the values it was drawn with.
+        refresh: function () {
+            var active = Lampa.Activity && Lampa.Activity.active && Lampa.Activity.active();
+            if (active && active.component === 'yani_settings') Lampa.Activity.replace({url: active.url, title: active.title, component: 'yani_settings'});
+        }
     });
     var addSettings = settingsSection.addSettings;
     var localizedAuthText = settingsSection.localizedAuthText;
@@ -2224,8 +2250,10 @@
         t: t,
         authorized: function () { return Boolean(LampaYaniAuth.token()); },
         select: showYummySelect,
+        snapshot: transientNavigationSnapshot,
         toCard: toCard,
         openDetail: function (card) { openYummyDetail(card, false); },
+        loadGenres: function () { return LampaYaniApi.genres().then(LampaYaniApi.normalizeGenres); },
         loadPlanned: function () {
             return loadUserListShortcutItems(accountListDefinitions().filter(function (item) { return item.key === 'planned'; })[0]);
         },

@@ -5,12 +5,17 @@
 
     window.LampaYani = window.LampaYani || {};
     window.LampaYani.Config = window.LampaYaniConfig = {
-        version: '0.65.10',
+        version: '0.65.15',
         build: {hash: 'source', date: '', type: 'source'},
         apiBase: 'https://api.yani.tv',
         // Read-only stand-in for a blocked apiBase, see api-mirror.js.
         apiMirrors: ['https://old.yummy-ani.me/api'],
         statusUrl: 'https://yummystatus.me/',
+        // Short address of a title: the id follows, the site redirects.
+        titleLinkUrl: 'https://yani.tv/a',
+        // Hourly copy of YummyStatus, which itself has no CORS. It is made in
+        // the old personal repository; without it the tile opens statusUrl.
+        statusSnapshotUrl: 'https://andrewcodeman.github.io/lampa_yani/status/status.json',
         // TMDB cards of YummyAnime titles, see src/cards/id-map.js.
         idMapUrl: 'https://yummyanime.github.io/yummy-lampa-plugin/id-map/id-map.json',
         // Referrer bridge for the Alloha player, served from the same Pages site

@@ -9,6 +9,52 @@ Entries use [Keep a Changelog](https://keepachangelog.com/) categories: **Added*
 
 ## [Unreleased]
 
+## [0.65.15] - 2027-01-01
+
+### Added
+
+- A My lists filter in the catalog and the Random tile: signed-in viewers can hide what they have started, watched or dropped, or everything in their lists
+- A Skip openings button on the episode page: skipping can be turned off, limited or offered for one anime without changing the settings
+- Settings can be transferred to another TV with a code of 20 digits: options page, Transfer settings
+
+### Fixed
+
+- A single click now opens or closes the release order list once. The extras switch and title links also respond once per click.
+
+## [0.65.14] - 2027-01-01
+
+### Fixed
+
+- About a hundred announced titles shown as released on 1 January: when YummyAnime knows only the year, the title no longer appears in the schedule, My Feed and Updates
+
+## [0.65.13] - 2027-01-01
+
+### Added
+
+- The last ten searches are offered when the Search tile is opened, so a title need not be typed again
+- Type, year and genre filters for the Random tile; the choice is remembered
+
+## [0.65.12] - 2027-01-01
+
+### Added
+
+- When YummyAnime cannot be reached, the extension says whether the site itself is down or only your network cannot open it, and what to try
+
+## [0.65.11] - 2026-12-30
+
+### Added
+
+- A QR code with the title's short address at the very bottom of the title page, to open it on a phone
+
+### Changed
+
+- The schedule covers three weeks, the last, the current and the next one, as on the YummyAnime site; five weeks can be chosen in the settings
+
+### Fixed
+
+- The schedule showing fewer titles than the YummyAnime site: an episode, most often the last one of a season, disappeared from its day once its release time had come
+- The Schedule tile on home and the "Today" row in Lampa's Anime category counting releases differently from the schedule itself
+
 ## [0.65.10] - 2026-12-28
 
 ### Changed
